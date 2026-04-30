@@ -96,6 +96,7 @@ async def upload_pdf(file: UploadFile = File(...)):
                         index=b["index"],
                         x0=b["x0"], y0=b["y0"], x1=b["x1"], y1=b["y1"],
                         text=b["text"], font_size=b.get("font_size", 10),
+                        is_reference=b.get("is_reference", False),
                     )
                     for b in pd["blocks"]
                 ],

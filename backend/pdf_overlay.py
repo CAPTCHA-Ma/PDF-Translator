@@ -95,13 +95,22 @@ _REF_HEADER_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# Patterns that indicate a block is likely a real reference entry
+_REF_ENTRY_PATTERNS = [
+    re.compile(r"^\[\d+[\d,\-]*\]"),          # [1], [23], [1,2], [1-3]
+    re.compile(r"^\d+\.\s"),                    # "1. Author..."
+    re.compile(r"^[A-Z][a-z]+,\s+[A-Z]\.,?"),  # "Smith, J." or "Smith, J.,"
+    re.compile(r"^[A-Z][a-z]+\s+[A-Z]\.\s"),   # "Smith J. ..."
+    re.compile(r"^[A-Z][a-z]+,\s+[A-Z][a-z]+"),# "Smith, John"
+]
+
 
 def _find_reference_start(pages_data: list[dict]) -> tuple[int, int] | None:
     """Find the (page_idx, block_idx) where the reference section begins.
 
-    Scans forward from the document midpoint; returns the first reference
-    section header found (avoiding false matches in figure captions or
-    early cross-references).
+    Scans forward from the document midpoint; each candidate header must
+    be followed by blocks that look like reference entries, otherwise the
+    scan continues.
     """
     total_pages = len(pages_data)
     start_page = int(total_pages * 0.4)
@@ -112,8 +121,39 @@ def _find_reference_start(pages_data: list[dict]) -> tuple[int, int] | None:
             if len(text) > 40:
                 continue
             if _REF_HEADER_PATTERN.match(text):
-                return (pg_idx, b["index"])
+                if _verify_reference_section(pages_data, pg_idx, b["index"]):
+                    return (pg_idx, b["index"])
     return None
+
+
+def _verify_reference_section(
+    pages_data: list[dict], ref_pg: int, ref_bi: int, sample_count: int = 12
+) -> bool:
+    """Check whether blocks after the candidate header look like reference entries."""
+    candidates = []
+    for pg_idx in range(ref_pg, min(ref_pg + 3, len(pages_data))):
+        for b in pages_data[pg_idx].get("blocks", []):
+            if pg_idx == ref_pg and b["index"] <= ref_bi:
+                continue
+            text = b.get("text", "").strip()
+            if text:
+                candidates.append(text)
+            if len(candidates) >= sample_count:
+                break
+        if len(candidates) >= sample_count:
+            break
+
+    if len(candidates) < 3:
+        return False
+
+    match_count = 0
+    for text in candidates:
+        for pat in _REF_ENTRY_PATTERNS:
+            if pat.match(text):
+                match_count += 1
+                break
+
+    return match_count >= 3 or (match_count / len(candidates) >= 0.3)
 
 
 def _mark_references(pages_data: list[dict]) -> None:
