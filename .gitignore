@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# IDE
+.idea/
+
+# Runtime data
+uploads/
+outputs/
+
+# User data (contains API keys, paper data)
+data/
+
+# Secrets
+key.txt
+*.env
+
+# Test artifacts
+test_*.pdf
+
+# Claude Code
+.claude/
+
+# Scratch files
+新建*.txt

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ paper.filename }} - 双语阅读</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="reader-body">
+    <header class="reader-header">
+        <a href="/" class="btn btn-sm">← 返回</a>
+        <h1 class="reader-title">{{ paper.filename }}</h1>
+        <span class="paper-status status-{{ paper.status }} reader-status">
+            {% if paper.status == 'pending' %}待翻译
+            {% elif paper.status == 'processing' %}翻译中...
+            {% elif paper.status == 'completed' %}已完成
+            {% elif paper.status == 'error' %}错误
+            {% endif %}
+        </span>
+        {% if paper.status == 'pending' %}
+        <button class="btn btn-primary btn-sm" onclick="startTranslate('overlay')">嵌字翻译</button>
+        <button class="btn btn-sm" onclick="startTranslate('text')">文本翻译</button>
+        {% endif %}
+        {% if paper.status == 'completed' and paper.output_pdf %}
+        <a href="/api/paper/{{ paper.id }}/download" class="btn btn-primary btn-sm">下载翻译PDF</a>
+        {% endif %}
+        <div class="mode-toggle" id="mode-toggle" style="display:flex; gap:2px; margin-left:8px;">
+            <button class="btn btn-sm btn-primary" id="btn-overlay" onclick="switchMode('overlay')">页面</button>
+            <button class="btn btn-sm" id="btn-text" onclick="switchMode('text')">文本</button>
+        </div>
+        <button class="btn-settings" onclick="toggleSettings()">⚙</button>
+    </header>
+
+    <!-- Settings Panel -->
+    <div id="settings-panel" class="settings-panel hidden" style="position:fixed; top:60px; right:20px; z-index:100;">
+        <h3>API 设置</h3>
+        <div class="form-group">
+            <label>API Key</label>
+            <input type="password" id="api-key" value="{{ settings.openai_api_key }}">
+        </div>
+        <div class="form-group">
+            <label>Base URL</label>
+            <input type="text" id="base-url" value="{{ settings.openai_base_url }}">
+        </div>
+        <div class="form-group">
+            <label>Model</label>
+            <input type="text" id="model" value="{{ settings.openai_model }}">
+        </div>
+        <button class="btn" onclick="saveSettings()">保存</button>
+    </div>
+
+    <!-- Progress -->
+    <div id="translate-progress" class="translate-progress hidden">
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <span id="progress-text">翻译中...</span>
+    </div>
+
+    <!-- Overlay mode: page images -->
+    <div id="overlay-mode" class="reader-container">
+        <!-- Page navigation -->
+        <div class="page-nav">
+            <button class="btn btn-sm" onclick="prevPage()">◀ 上一页</button>
+            <span id="page-indicator">第 <span id="cur-page">1</span> / <span id="total-pages">{{ paper.page_count }}</span> 页</span>
+            <button class="btn btn-sm" onclick="nextPage()">下一页 ▶</button>
+            <label class="sync-label">
+                <input type="checkbox" id="sync-scroll" checked> 同步缩放
+            </label>
+        </div>
+        <div class="overlay-columns">
+            <div class="overlay-col">
+                <div class="column-header">原始 (English)</div>
+                <div class="page-image-wrapper" id="orig-wrapper">
+                    <img id="orig-image" src="" alt="Original page">
+                </div>
+            </div>
+            <div class="overlay-col">
+                <div class="column-header">翻译 (中文)</div>
+                <div class="page-image-wrapper" id="trans-wrapper">
+                    <img id="trans-image" src="" alt="Translated page">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Text mode: paragraph view -->
+    <div id="text-mode" class="reader-container hidden">
+        <div class="column column-en" id="column-en">
+            <h2 class="column-header">English</h2>
+            {% for para in paper.paragraphs %}
+            <div class="para-block" data-index="{{ para.index }}">
+                <span class="para-num">{{ para.index + 1 }}</span>
+                <p>{{ para.text }}</p>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="column column-zh" id="column-zh">
+            <h2 class="column-header">中文</h2>
+            {% for para in paper.paragraphs %}
+            <div class="para-block" data-index="{{ para.index }}">
+                <span class="para-num">{{ para.index + 1 }}</span>
+                {% if para.translation %}
+                <p>{{ para.translation }}</p>
+                {% else %}
+                <p class="placeholder-text">等待翻译...</p>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script>
+        const PAPER_ID = "{{ paper.id }}";
+        const PAPER_STATUS = "{{ paper.status }}";
+        const TOTAL_PAGES = {{ paper.page_count }};
+        const HAS_OUTPUT = {{ 'true' if paper.output_pdf else 'false' }};
+        let currentPage = 1;
+        let currentMode = HAS_OUTPUT || PAPER_STATUS === 'completed' ? 'overlay' : 'overlay';
+    </script>
+    <script src="/static/js/reader.js"></script>
+</body>
+</html>

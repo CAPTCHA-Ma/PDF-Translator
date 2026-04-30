@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Reader - 论文翻译助手</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>PDF Reader</h1>
+            <span class="subtitle">学术论文翻译助手</span>
+            <button class="btn-settings" onclick="toggleSettings()">⚙ 设置</button>
+        </header>
+
+        <!-- Settings Panel -->
+        <div id="settings-panel" class="settings-panel hidden">
+            <h3>API 设置</h3>
+            <div class="form-group">
+                <label>API Key</label>
+                <input type="password" id="api-key" placeholder="sk-..." value="{{ settings.openai_api_key }}">
+            </div>
+            <div class="form-group">
+                <label>Base URL</label>
+                <input type="text" id="base-url" value="{{ settings.openai_base_url }}">
+            </div>
+            <div class="form-group">
+                <label>Model</label>
+                <input type="text" id="model" value="{{ settings.openai_model }}">
+            </div>
+            <button class="btn" onclick="saveSettings()">保存设置</button>
+        </div>
+
+        <!-- Upload Area -->
+        <div class="upload-area" id="upload-area">
+            <div class="upload-zone" id="drop-zone">
+                <p>拖拽 PDF 文件到此处</p>
+                <p class="or-divider">— 或 —</p>
+                <label class="btn btn-primary" for="file-input">选择文件</label>
+                <input type="file" id="file-input" accept=".pdf" hidden>
+            </div>
+            <div class="upload-progress hidden" id="upload-progress">
+                <div class="spinner"></div>
+                <p id="upload-status">正在提取文本...</p>
+            </div>
+        </div>
+
+        <!-- Paper List -->
+        <div class="paper-list" id="paper-list">
+            <h2>已上传的论文</h2>
+            {% if papers %}
+                {% for paper in papers %}
+                <div class="paper-card" id="paper-{{ paper.id }}">
+                    <div class="paper-info">
+                        <span class="paper-name">{{ paper.filename }}</span>
+                        <span class="paper-status status-{{ paper.status }}">
+                            {% if paper.status == 'pending' %}待翻译
+                            {% elif paper.status == 'processing' %}翻译中...
+                            {% elif paper.status == 'completed' %}已完成
+                            {% elif paper.status == 'error' %}错误
+                            {% endif %}
+                        </span>
+                        <span class="paper-count">
+                            {{ paper.paragraphs | length if paper.paragraphs else 0 }} 段落
+                        </span>
+                    </div>
+                    <div class="paper-actions">
+                        {% if paper.status == 'pending' %}
+                        <button class="btn btn-primary btn-sm" onclick="startTranslate('{{ paper.id }}')">翻译</button>
+                        {% endif %}
+                        {% if paper.status == 'completed' %}
+                        <a href="/reader/{{ paper.id }}" class="btn btn-primary btn-sm">阅读</a>
+                        {% endif %}
+                        {% if paper.status == 'error' %}
+                        <button class="btn btn-danger btn-sm" onclick="retryTranslate('{{ paper.id }}')">重试</button>
+                        <span class="error-msg">{{ paper.error_message[:80] }}</span>
+                        {% endif %}
+                        <button class="btn btn-sm" onclick="deletePaper('{{ paper.id }}')">删除</button>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p class="empty-hint">还没有上传任何论文，上传一篇 PDF 开始使用。</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <script src="/static/js/upload.js"></script>
+</body>
+</html>
