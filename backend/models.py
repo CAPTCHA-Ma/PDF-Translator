@@ -28,6 +28,7 @@ class TextBlock(BaseModel):
     text: str
     translation: str = ""
     font_size: float = 10.0
+    is_reference: bool = False
 
 
 class PageData(BaseModel):

@@ -82,9 +82,50 @@ def extract_blocks_per_page(filepath: str, *, merge: bool = True) -> list[dict]:
         })
 
     doc.close()
+    _mark_references(pages_data)
     if merge:
         pages_data = [_merge_adjacent_blocks(pd) for pd in pages_data]
     return pages_data
+
+
+# ── Reference-section detection ───────────────────────────────────────
+
+_REF_HEADER_PATTERN = re.compile(
+    r"^(R\s*E\s*F\s*E\s*R\s*E\s*N\s*C\s*E\s*S?|References?|REFERENCES?|Bibliography|BIBLIOGRAPHY)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _find_reference_start(pages_data: list[dict]) -> tuple[int, int] | None:
+    """Find the (page_idx, block_idx) where the reference section begins.
+
+    Scans forward from the document midpoint; returns the first reference
+    section header found (avoiding false matches in figure captions or
+    early cross-references).
+    """
+    total_pages = len(pages_data)
+    start_page = int(total_pages * 0.4)
+    for pg_idx in range(start_page, total_pages):
+        blocks = pages_data[pg_idx].get("blocks", [])
+        for b in blocks:
+            text = b.get("text", "").strip()
+            if len(text) > 40:
+                continue
+            if _REF_HEADER_PATTERN.match(text):
+                return (pg_idx, b["index"])
+    return None
+
+
+def _mark_references(pages_data: list[dict]) -> None:
+    """Mark all blocks at or after the reference header as is_reference."""
+    ref_start = _find_reference_start(pages_data)
+    if ref_start is None:
+        return
+    ref_pg, ref_bi = ref_start
+    for pg_idx, page_data in enumerate(pages_data):
+        for b in page_data.get("blocks", []):
+            if pg_idx > ref_pg or (pg_idx == ref_pg and b["index"] >= ref_bi):
+                b["is_reference"] = True
 
 
 def _merge_adjacent_blocks(page_data: dict) -> dict:
@@ -115,6 +156,11 @@ def _merge_adjacent_blocks(page_data: dict) -> dict:
         tight_lines = 0 <= gap < fs * 0.7  # intra-paragraph line spacing only
 
         if same_column and (y_overlap or tight_lines):
+            # Never merge reference blocks with non-reference blocks
+            if current.get("is_reference") != next_b.get("is_reference"):
+                merged.append(current)
+                current = next_b.copy()
+                continue
             current["y1"] = next_b["y1"]
             current["text"] += " " + next_b["text"]
             current["x1"] = max(current["x1"], next_b["x1"])
@@ -152,6 +198,8 @@ def generate_translated_pdf(
         operations = []
 
         for i, block in enumerate(blocks):
+            if block.get("is_reference"):
+                continue
             key = f"{page_num}.{block['index']}"
             translation = translations.get(key, "")
             if not translation:
@@ -220,10 +268,12 @@ def generate_translated_pdf(
 
 
 def collect_all_blocks(pages_data: list[dict]) -> list[dict]:
-    """Flatten pages_data into a single list for translation."""
+    """Flatten pages_data into a single list for translation (skips references)."""
     all_blocks = []
     for page_data in pages_data:
         for block in page_data["blocks"]:
+            if block.get("is_reference"):
+                continue
             all_blocks.append({
                 "key": f"{page_data['page']}.{block['index']}",
                 "text": block["text"],
